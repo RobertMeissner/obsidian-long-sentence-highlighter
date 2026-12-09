@@ -2,6 +2,7 @@ import {MarkdownView, Notice, Plugin} from 'obsidian';
 import {Decoration, DecorationSet, EditorView} from '@codemirror/view';
 import {StateEffect, StateField} from '@codemirror/state';
 import {DEFAULT_SETTINGS, LongSentenceHighlighterSettings, LongSentenceHighlighterSettingTab} from './settings';
+import {getLongSentences as findLongSentences, isValidContent} from './sentenceUtils';
 
 const addHighlightEffect = StateEffect.define<{from: number; to: number; style: 'background' | 'underline'}>();
 const clearHighlightsEffect = StateEffect.define();
@@ -217,39 +218,16 @@ export default class LongSentenceHighlighterPlugin extends Plugin {
 	}
 
 	protected isValidContent(content: string): boolean {
-		return !!content?.trim();
-	}
-
-	private wordCount(sentence: string): number {
-		return sentence
-			.trim()
-			.split(/\s+/)
-			.filter(word => word.length > 0).length;
-	}
-
-	private splitIntoSentences(content: string): string[] {
-		const sentencePattern = /([.!?])\s+/g;
-		const paragraphBreaks = /\n\s*\n+/g;
-		return content
-			.replace(sentencePattern, '$1\n')
-			.replace(paragraphBreaks, '\n')
-			.split('\n')
-			.filter(sentence => sentence.trim().length > 0)
-			.map(sentence => sentence.trim());
+		return isValidContent(content);
 	}
 
 	getLongSentences(content: string): string[] {
-		let sentences: string[] = [];
 		try {
-			if (this.isValidContent(content)) {
-				sentences = this.splitIntoSentences(content).filter(
-					sentence => this.wordCount(sentence) > this.settings.maxWords
-				);
-			}
+			return findLongSentences(content, this.settings.maxWords);
 		} catch (error) {
 			console.error('Long Sentence Highlighter: Error in getLongSentences:', error);
+			return [];
 		}
-		return sentences;
 	}
 
 	applyHighlightColors() {
@@ -297,7 +275,11 @@ export default class LongSentenceHighlighterPlugin extends Plugin {
 
 	async loadSettings() {
 		try {
-			this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+			this.settings = Object.assign(
+				{},
+				DEFAULT_SETTINGS,
+				(await this.loadData()) as Partial<LongSentenceHighlighterSettings>
+			);
 		} catch (error) {
 			console.error('Long Sentence Highlighter: Error loading settings:', error);
 			this.settings = DEFAULT_SETTINGS;
